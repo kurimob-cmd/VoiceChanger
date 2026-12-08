@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>こえへんマスター | 3秒ボイスフィルタ</title>
+<meta name="description" content="3秒録音して、ロボットや宇宙人の声に変えて遊べるブラウザアプリ。登録不要・無料。音声は端末の中だけ。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎙️</text></svg>">
+<style>
+  :root{
+    --bg:#14141f; --card:#1f1f30; --card2:#262640; --text:#f2f2fa; --muted:#a5a5c0;
+    --accent:#ff5d8f; --accent2:#ffb35d; --ok:#5dd39e; --border:#343450;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{background:var(--bg); color:var(--text); font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+    min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:16px;}
+  header{width:100%; max-width:520px; display:flex; justify-content:space-between; align-items:center; margin:8px 0 4px;}
+  h1{font-size:24px; letter-spacing:.02em;}
+  h1 .sub{display:block; font-size:12px; color:var(--muted); font-weight:normal; margin-top:2px;}
+  #langBtn{background:var(--card2); color:var(--text); border:1px solid var(--border); border-radius:999px;
+    padding:6px 14px; font-size:13px; cursor:pointer;}
+  main{width:100%; max-width:520px;}
+  .card{background:var(--card); border:1px solid var(--border); border-radius:18px; padding:20px; margin-top:14px;}
+  #wave{width:100%; height:110px; display:block; background:var(--card2); border-radius:12px;}
+  #status{text-align:center; color:var(--muted); font-size:14px; min-height:20px; margin-top:10px;}
+  .recwrap{display:flex; flex-direction:column; align-items:center; gap:10px; margin-top:6px;}
+  #recBtn{width:104px; height:104px; border-radius:50%; border:none; cursor:pointer;
+    background:radial-gradient(circle at 35% 30%, #ff8fab, var(--accent) 65%);
+    color:#fff; font-size:15px; font-weight:bold; box-shadow:0 6px 24px rgba(255,93,143,.45);
+    transition:transform .1s;}
+  #recBtn:active{transform:scale(.96);}
+  #recBtn.recording{animation:pulse 1s infinite;}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,93,143,.55);}70%{box-shadow:0 0 0 22px rgba(255,93,143,0);}100%{box-shadow:0 0 0 0 rgba(255,93,143,0);}}
+  #count{font-size:28px; font-weight:bold; min-height:34px; color:var(--accent2);}
+  .subbtns{display:flex; gap:8px; flex-wrap:wrap; justify-content:center;}
+  .btn{background:var(--card2); color:var(--text); border:1px solid var(--border); border-radius:999px;
+    padding:9px 16px; font-size:14px; cursor:pointer;}
+  .btn:disabled{opacity:.4; cursor:default;}
+  .btn.primary{background:var(--accent); border-color:var(--accent); color:#fff; font-weight:bold;}
+  h2{font-size:15px; color:var(--muted); margin-bottom:10px; font-weight:bold;}
+  #filters{display:grid; grid-template-columns:repeat(5,1fr); gap:8px;}
+  @media (max-width:440px){ #filters{grid-template-columns:repeat(3,1fr);} }
+  .fbtn{background:var(--card2); border:2px solid var(--border); color:var(--text); border-radius:14px;
+    padding:12px 4px; font-size:14px; cursor:pointer; text-align:center;}
+  .fbtn .emoji{display:block; font-size:22px; margin-bottom:4px;}
+  .fbtn.sel{border-color:var(--accent); background:#3a2438;}
+  .sharegrid{display:grid; grid-template-columns:1fr 1fr; gap:8px;}
+  .sharegrid .btn{width:100%; padding:12px 6px;}
+  footer{max-width:520px; color:var(--muted); font-size:12px; text-align:center; margin:18px 0 8px; line-height:1.7;}
+  #toast{position:fixed; left:50%; bottom:28px; transform:translateX(-50%) translateY(20px);
+    background:#000c; color:#fff; padding:10px 18px; border-radius:999px; font-size:14px;
+    opacity:0; pointer-events:none; transition:.25s; z-index:10;}
+  #toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+</style>
+</head>
+<body>
+<header>
+  <h1><span id="appTitle">こえへんマスター</span><span class="sub" id="appSub">3秒録音して、声を変えて遊ぼう</span></h1>
+  <button id="langBtn">EN</button>
+</header>
+<main>
+  <div class="card">
+    <canvas id="wave" width="960" height="220"></canvas>
+    <div id="status"></div>
+    <div class="recwrap">
+      <div id="count"></div>
+      <button id="recBtn">録音</button>
+      <div class="subbtns">
+        <button class="btn" id="sampleBtn">サンプル音声で試す</button>
+        <button class="btn" id="playBtn" disabled>▶ 再生</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 id="filterTitle">フィルタを選ぶ（タップで再生）</h2>
+    <div id="filters"></div>
+  </div>
+
+  <div class="card">
+    <h2 id="shareTitle">保存・共有</h2>
+    <div class="sharegrid">
+      <button class="btn" id="wavBtn" disabled>音声を保存 (WAV)</button>
+      <button class="btn" id="videoBtn" disabled>動画を保存 (X用)</button>
+      <button class="btn" id="copyBtn">フィルタのリンクをコピー</button>
+      <button class="btn primary" id="xBtn">Xで共有</button>
+    </div>
+  </div>
+</main>
+<footer id="footNote">録音した音声は端末の中だけで処理されます。外に送られることはありません。<br>ブラウザだけ・登録不要・無料</footer>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const MAX_SEC = 3;
+
+const FILTERS = [
+  {id:"normal",    emoji:"🎙️", ja:"ノーマル", en:"Normal"},
+  {id:"robot",     emoji:"🤖", ja:"ロボット", en:"Robot"},
+  {id:"alien",     emoji:"👽", ja:"宇宙人",   en:"Alien"},
+  {id:"chipmunk",  emoji:"🐿️", ja:"リス",     en:"Chipmunk"},
+  {id:"demon",     emoji:"👹", ja:"悪魔",     en:"Demon"},
+  {id:"phone",     emoji:"☎️", ja:"電話",     en:"Phone"},
+  {id:"radio",     emoji:"📻", ja:"ラジオ",   en:"Radio"},
+  {id:"echo",      emoji:"🏔️", ja:"エコー",   en:"Echo"},
+  {id:"reverse",   emoji:"⏪", ja:"逆再生",   en:"Reverse"},
+  {id:"underwater",emoji:"🐠", ja:"水中",     en:"Underwater"},
+];
+const RATES = {alien:1.6, chipmunk:2.0, demon:0.55};
+
+const I18N = {
+  ja:{title:"こえへんマスター", sub:"3秒録音して、声を変えて遊ぼう", rec:"録音", stop:"停止",
+    sample:"サンプル音声で試す", play:"▶ 再生", filterTitle:"フィルタを選ぶ（タップで再生）",
+    shareTitle:"保存・共有", wav:"音声を保存 (WAV)", video:"動画を保存 (X用)",
+    copy:"フィルタのリンクをコピー", x:"Xで共有",
+    foot:"録音した音声は端末の中だけで処理されます。外に送られることはありません。<br>ブラウザだけ・登録不要・無料",
+    stReady:"ボタンを押して、3秒だけ話してみて", stRec:"録音中…", stDone:"録れた！フィルタを選んで聞いてみて",
+    stSample:"サンプル音声を入れたよ。フィルタを選んでみて", stMicErr:"マイクが使えなかった。サンプル音声で試してみて",
+    stPlaying:"再生中…", copied:"リンクをコピーしたよ", videoMaking:"動画を作ってる…（再生が終わるまで待って）",
+    videoDone:"動画を保存したよ。Xに貼ってみて", videoErr:"このブラウザでは動画書き出しができないみたい",
+    shareText:f=>`3秒ボイスを「${f}」の声に変えてみた。同じフィルタで録れるリンクはこちら👇`},
+  en:{title:"Koehen Master", sub:"Record 3 seconds, change your voice",
+    rec:"Record", stop:"Stop", sample:"Try sample voice", play:"▶ Play",
+    filterTitle:"Pick a filter (tap to play)", shareTitle:"Save & share",
+    wav:"Save audio (WAV)", video:"Save video (for X)",
+    copy:"Copy filter link", x:"Share on X",
+    foot:"Your voice is processed only on this device. Nothing is sent anywhere.<br>Browser only, no sign-up, free",
+    stReady:"Tap the button and speak for 3 seconds", stRec:"Recording…", stDone:"Got it! Pick a filter and listen",
+    stSample:"Sample voice loaded. Pick a filter", stMicErr:"Microphone unavailable. Try the sample voice",
+    stPlaying:"Playing…", copied:"Link copied", videoMaking:"Making video… (wait for playback to finish)",
+    videoDone:"Video saved. Post it on X!", videoErr:"Video export is not supported in this browser",
+    shareText:f=>`I changed my 3-second voice into "${f}". Record yours with the same filter 👇`},
+};
+
+let lang = localStorage.getItem("koehen-lang") || (navigator.language.startsWith("ja") ? "ja" : "en");
+let filterId = new URLSearchParams(location.search).get("f") || localStorage.getItem("koehen-filter") || "robot";
+if(!FILTERS.some(f=>f.id===filterId)) filterId = "robot";
+
+let actx = null, buffer = null, recorder = null, chunks = [], recTimer = null, recStart = 0, playing = null, rafId = null;
+
+function ctx(){ if(!actx) actx = new (window.AudioContext||window.webkitAudioContext)(); if(actx.state==="suspended") actx.resume(); return actx; }
+function t(){ return I18N[lang]; }
+function filterName(id){ const f = FILTERS.find(x=>x.id===id); return lang==="ja" ? f.ja : f.en; }
+function setStatus(s){ $("status").textContent = s; }
+function toast(msg){ const el=$("toast"); el.textContent=msg; el.classList.add("show"); setTimeout(()=>el.classList.remove("show"),2200); }
+
+function applyLang(){
+  document.documentElement.lang = lang;
+  $("appTitle").textContent = t().title; $("appSub").textContent = t().sub;
+  $("langBtn").textContent = lang==="ja" ? "EN" : "日本語";
+  $("recBtn").textContent = recorder ? t().stop : t().rec;
+  $("sampleBtn").textContent = t().sample; $("playBtn").textContent = t().play;
+  $("filterTitle").textContent = t().filterTitle; $("shareTitle").textContent = t().shareTitle;
+  $("wavBtn").textContent = t().wav; $("videoBtn").textContent = t().video;
+  $("copyBtn").textContent = t().copy; $("xBtn").textContent = t().x;
+  $("footNote").innerHTML = t().foot;
+  document.querySelectorAll(".fbtn").forEach(b=>{
+    b.querySelector(".fname").textContent = filterName(b.dataset.id);
+  });
+  if(!buffer) setStatus(t().stReady);
+}
+$("langBtn").onclick = ()=>{ lang = lang==="ja"?"en":"ja"; localStorage.setItem("koehen-lang",lang); applyLang(); };
+
+/* ---------- filters UI ---------- */
+const filtersEl = $("filters");
+FILTERS.forEach(f=>{
+  const b = document.createElement("button");
+  b.className = "fbtn" + (f.id===filterId ? " sel" : "");
+  b.dataset.id = f.id;
+  b.innerHTML = `<span class="emoji">${f.emoji}</span><span class="fname">${f.ja}</span>`;
+  b.onclick = ()=>{
+    filterId = f.id; localStorage.setItem("koehen-filter", filterId);
+    document.querySelectorAll(".fbtn").forEach(x=>x.classList.toggle("sel", x.dataset.id===filterId));
+    history.replaceState(null,"", location.pathname + "?f=" + filterId);
+    if(buffer) play();
+  };
+  filtersEl.appendChild(b);
+});
+
+/* ---------- waveform ---------- */
+function peaks(buf, bars){
+  const data = buf.getChannelData(0), step = Math.floor(data.length/bars), out = [];
+  for(let i=0;i<bars;i++){
+    let p = 0;
+    for(let j=0;j<step;j+=Math.max(1,Math.floor(step/40))) p = Math.max(p, Math.abs(data[i*step+j]||0));
+    out.push(p);
+  }
+  return out;
+}
+function drawWave(progress = -1){
+  const cv = $("wave"), g = cv.getContext("2d"), W = cv.width, H = cv.height;
+  g.clearRect(0,0,W,H);
+  g.fillStyle = "#262640"; g.fillRect(0,0,W,H);
+  if(!buffer){
+    g.strokeStyle = "#4a4a6e"; g.lineWidth = 3; g.beginPath();
+    g.moveTo(0,H/2); g.lineTo(W,H/2); g.stroke(); return;
+  }
+  const pk = peaks(buffer, 72), bw = W/72;
+  pk.forEach((p,i)=>{
+    const h = Math.max(6, p*(H-24));
+    g.fillStyle = (progress >= 0 && i/72 <= progress) ? "#ffb35d" : "#ff5d8f";
+    const x = i*bw + bw*0.2, w = bw*0.6;
+    g.beginPath();
+    if(g.roundRect) g.roundRect(x, (H-h)/2, w, h, w/2); else g.rect(x, (H-h)/2, w, h);
+    g.fill();
+  });
+}
+drawWave();
+
+/* ---------- audio graph ---------- */
+function reversedBuffer(c, buf){
+  const out = c.createBuffer(buf.numberOfChannels, buf.length, buf.sampleRate);
+  for(let ch=0; ch<buf.numberOfChannels; ch++){
+    const src = buf.getChannelData(ch), dst = out.getChannelData(ch);
+    for(let i=0;i<buf.length;i++) dst[i] = src[buf.length-1-i];
+  }
+  return out;
+}
+function distortion(c, amount){
+  const ws = c.createWaveShaper(), n = 256, curve = new Float32Array(n);
+  for(let i=0;i<n;i++){ const x = i*2/n - 1; curve[i] = (3+amount)*x*20*(Math.PI/180) / (Math.PI + amount*Math.abs(x)); }
+  ws.curve = curve; return ws;
+}
+// Build source + filter graph in context c, connect to dest. Extra oscillators start/stop with the source.
+function buildGraph(c, buf, id, dest){
+  const src = c.createBufferSource();
+  src.buffer = (id==="reverse") ? reversedBuffer(c, buf) : buf;
+  const rate = RATES[id] || 1;
+  src.playbackRate.value = rate;
+  const dur = buf.duration / rate + (id==="echo" ? 0.9 : 0.05);
+  const out = c.createGain(); out.gain.value = 0.95; out.connect(dest);
+  const extras = [];
+  const chain = (...nodes)=>{ let prev = src; nodes.forEach(n=>{ prev.connect(n); prev = n; }); prev.connect(out); };
+  switch(id){
+    case "robot": {
+      const mod = c.createGain(); mod.gain.value = 0;
+      const osc = c.createOscillator(); osc.type = "square"; osc.frequency.value = 55;
+      const oscGain = c.createGain(); oscGain.gain.value = 0.9;
+      osc.connect(oscGain); oscGain.connect(mod.gain);
+      chain(mod, distortion(c, 8));
+      extras.push(osc);
+      break;
+    }
+    case "phone": {
+      const hp = c.createBiquadFilter(); hp.type="highpass"; hp.frequency.value=300;
+      const lp = c.createBiquadFilter(); lp.type="lowpass"; lp.frequency.value=3400;
+      chain(hp, lp, distortion(c, 6)); break;
+    }
+    case "radio": {
+      const hp = c.createBiquadFilter(); hp.type="highpass"; hp.frequency.value=600;
+      const lp = c.createBiquadFilter(); lp.type="lowpass"; lp.frequency.value=2400;
+      chain(hp, lp, distortion(c, 25)); break;
+    }
+    case "echo": {
+      src.connect(out);
+      const delay = c.createDelay(1); delay.delayTime.value = 0.22;
+      const fb = c.createGain(); fb.gain.value = 0.45;
+      const wet = c.createGain(); wet.gain.value = 0.5;
+      src.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(out);
+      break;
+    }
+    case "underwater": {
+      const lp = c.createBiquadFilter(); lp.type="lowpass"; lp.frequency.value=450; lp.Q.value=4;
+      const lfo = c.createOscillator(); lfo.frequency.value=0.6;
+      const lfoGain = c.createGain(); lfoGain.gain.value=180;
+      lfo.connect(lfoGain); lfoGain.connect(lp.frequency);
+      chain(lp);
+      extras.push(lfo);
+      break;
+    }
+    default: src.connect(out);
+  }
+  return {src, dur, extras, out};
+}
+
+function stopPlaying(){
+  if(playing){ try{ playing.src.stop(); }catch(e){} playing.extras.forEach(o=>{ try{o.stop();}catch(e){} }); playing = null; }
+  if(rafId) cancelAnimationFrame(rafId);
+  drawWave();
+}
+function play(extraDest){
+  if(!buffer) return null;
+  stopPlaying();
+  const c = ctx();
+  const dest = extraDest || c.destination;
+  const g = buildGraph(c, buffer, filterId, dest);
+  if(extraDest) g.out.connect(c.destination);
+  const t0 = c.currentTime;
+  g.src.start(); g.extras.forEach(o=>o.start());
+  playing = g;
+  setStatus(t().stPlaying);
+  const tick = ()=>{
+    if(playing !== g) return;
+    const p = (c.currentTime - t0) / (buffer.duration / (RATES[filterId]||1));
+    drawWave(Math.min(1, p));
+    if(p < 1) rafId = requestAnimationFrame(tick);
+  };
+  tick();
+  g.src.onended = ()=>{
+    g.extras.forEach(o=>{ try{o.stop();}catch(e){} });
+    if(playing === g){ playing = null; drawWave(); setStatus(t().stDone); }
+  };
+  return g;
+}
+$("playBtn").onclick = ()=>play();
+
+/* ---------- recording ---------- */
+async function toggleRecord(){
+  if(recorder){ recorder.stop(); return; }
+  let stream;
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({audio:true});
+  }catch(e){ setStatus(t().stMicErr); return; }
+  stopPlaying();
+  chunks = [];
+  recorder = new MediaRecorder(stream);
+  recorder.ondataavailable = e=>{ if(e.data.size) chunks.push(e.data); };
+  recorder.onstop = async ()=>{
+    clearInterval(recTimer);
+    stream.getTracks().forEach(tr=>tr.stop());
+    $("recBtn").classList.remove("recording");
+    $("count").textContent = "";
+    const blob = new Blob(chunks, {type: recorder.mimeType || "audio/webm"});
+    recorder = null;
+    $("recBtn").textContent = t().rec;
+    try{
+      const ab = await blob.arrayBuffer();
+      buffer = await ctx().decodeAudioData(ab);
+      trimBuffer();
+      onBufferReady(t().stDone);
+      play();
+    }catch(e){ setStatus(t().stMicErr); }
+  };
+  recorder.start();
+  recStart = performance.now();
+  $("recBtn").classList.add("recording");
+  $("recBtn").textContent = t().stop;
+  setStatus(t().stRec);
+  recTimer = setInterval(()=>{
+    const left = MAX_SEC - (performance.now()-recStart)/1000;
+    $("count").textContent = left > 0 ? left.toFixed(1) : "0.0";
+    if(left <= 0 && recorder) recorder.stop();
+  }, 50);
+}
+$("recBtn").onclick = toggleRecord;
+
+function trimBuffer(){
+  if(!buffer || buffer.duration <= MAX_SEC + 0.05) return;
+  const c = ctx(), len = Math.floor(MAX_SEC * buffer.sampleRate);
+  const out = c.createBuffer(buffer.numberOfChannels, len, buffer.sampleRate);
+  for(let ch=0; ch<buffer.numberOfChannels; ch++)
+    out.getChannelData(ch).set(buffer.getChannelData(ch).subarray(0, len));
+  buffer = out;
+}
+function onBufferReady(status){
+  drawWave();
+  ["playBtn","wavBtn","videoBtn"].forEach(id=>$(id).disabled = false);
+  setStatus(status);
+}
+
+/* ---------- sample voice (synth melody, no mic needed) ---------- */
+$("sampleBtn").onclick = async ()=>{
+  stopPlaying();
+  const c = ctx(), sr = c.sampleRate, dur = 2.4;
+  const off = new OfflineAudioContext(1, Math.floor(sr*dur), sr);
+  const notes = [523.25, 587.33, 659.25, 783.99, 659.25, 880.0]; // C5 D5 E5 G5 E5 A5
+  notes.forEach((freq, i)=>{
+    const o = off.createOscillator(); o.type = "sawtooth"; o.frequency.value = freq;
+    const vib = off.createOscillator(); vib.frequency.value = 5.5;
+    const vibG = off.createGain(); vibG.gain.value = freq*0.006;
+    vib.connect(vibG); vibG.connect(o.frequency);
+    const lp = off.createBiquadFilter(); lp.type="lowpass"; lp.frequency.value = 1800;
+    const g = off.createGain();
+    const start = i*0.38;
+    g.gain.setValueAtTime(0, start);
+    g.gain.linearRampToValueAtTime(0.5, start+0.05);
+    g.gain.setValueAtTime(0.5, start+0.3);
+    g.gain.linearRampToValueAtTime(0, start+0.38);
+    o.connect(lp); lp.connect(g); g.connect(off.destination);
+    o.start(start); o.stop(start+0.4); vib.start(start); vib.stop(start+0.4);
+  });
+  buffer = await off.startRendering();
+  onBufferReady(t().stSample);
+  play();
+};
+
+/* ---------- WAV export ---------- */
+async function renderOffline(){
+  const rate = RATES[filterId] || 1;
+  const dur = buffer.duration / rate + (filterId==="echo" ? 0.9 : 0.05);
+  const sr = 44100;
+  const off = new OfflineAudioContext(1, Math.ceil(sr*dur), sr);
+  const g = buildGraph(off, buffer, filterId, off.destination);
+  g.src.start(); g.extras.forEach(o=>o.start());
+  return await off.startRendering();
+}
+function bufferToWav(buf){
+  const ch = buf.getChannelData(0), sr = buf.sampleRate, n = ch.length;
+  const ab = new ArrayBuffer(44 + n*2), v = new DataView(ab);
+  const wstr = (off,s)=>{ for(let i=0;i<s.length;i++) v.setUint8(off+i, s.charCodeAt(i)); };
+  wstr(0,"RIFF"); v.setUint32(4, 36+n*2, true); wstr(8,"WAVEfmt ");
+  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,sr,true); v.setUint32(28,sr*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true);
+  wstr(36,"data"); v.setUint32(40, n*2, true);
+  for(let i=0;i<n;i++){
+    const s = Math.max(-1, Math.min(1, ch[i]));
+    v.setInt16(44+i*2, s<0 ? s*0x8000 : s*0x7FFF, true);
+  }
+  return new Blob([ab], {type:"audio/wav"});
+}
+function download(blob, name){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+}
+$("wavBtn").onclick = async ()=>{
+  if(!buffer) return;
+  const rendered = await renderOffline();
+  download(bufferToWav(rendered), `koehen-${filterId}.wav`);
+};
+
+/* ---------- video export (waveform + audio, for X) ---------- */
+$("videoBtn").onclick = async ()=>{
+  if(!buffer) return;
+  if(!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream){ toast(t().videoErr); return; }
+  const c = ctx();
+  const size = 720;
+  const cv = document.createElement("canvas"); cv.width = size; cv.height = size;
+  const g2 = cv.getContext("2d");
+  const pk = peaks(buffer, 48);
+  const f = FILTERS.find(x=>x.id===filterId);
+  const drawFrame = progress=>{
+    g2.fillStyle = "#14141f"; g2.fillRect(0,0,size,size);
+    g2.fillStyle = "#f2f2fa"; g2.textAlign = "center";
+    g2.font = "bold 44px sans-serif";
+    g2.fillText(t().title, size/2, 110);
+    g2.font = "64px sans-serif";
+    g2.fillText(f.emoji, size/2, 230);
+    g2.font = "bold 40px sans-serif"; g2.fillStyle = "#ffb35d";
+    g2.fillText(filterName(filterId), size/2, 300);
+    const bw = (size-120)/48;
+    pk.forEach((p,i)=>{
+      const h = Math.max(10, p*220);
+      g2.fillStyle = (i/48 <= progress) ? "#ffb35d" : "#ff5d8f";
+      const x = 60 + i*bw + bw*0.2, w = bw*0.6;
+      g2.beginPath();
+      if(g2.roundRect) g2.roundRect(x, 470-h/2, w, h, w/2); else g2.rect(x, 470-h/2, w, h);
+      g2.fill();
+    });
+    g2.fillStyle = "#a5a5c0"; g2.font = "26px sans-serif";
+    g2.fillText(lang==="ja" ? "3秒ボイスフィルタ" : "3-second voice filter", size/2, 640);
+  };
+  drawFrame(0);
+  const streamDest = c.createMediaStreamDestination();
+  const canvasStream = cv.captureStream(30);
+  const combined = new MediaStream([...canvasStream.getVideoTracks(), ...streamDest.stream.getAudioTracks()]);
+  const mime = ["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm","video/mp4"]
+    .find(m=>MediaRecorder.isTypeSupported(m));
+  if(!mime){ toast(t().videoErr); return; }
+  const rec = new MediaRecorder(combined, {mimeType:mime});
+  const vchunks = [];
+  rec.ondataavailable = e=>{ if(e.data.size) vchunks.push(e.data); };
+  const done = new Promise(res=>rec.onstop = res);
+  toast(t().videoMaking);
+  rec.start();
+  const g = play(streamDest);
+  const t0 = performance.now(), playDur = buffer.duration / (RATES[filterId]||1);
+  const anim = ()=>{
+    const p = (performance.now()-t0)/1000/playDur;
+    drawFrame(Math.min(1,p));
+    if(p < 1) requestAnimationFrame(anim);
+  };
+  anim();
+  const totalMs = (g ? g.dur : playDur) * 1000 + 250;
+  setTimeout(async ()=>{
+    rec.stop(); await done;
+    const ext = mime.includes("mp4") ? "mp4" : "webm";
+    download(new Blob(vchunks, {type:mime}), `koehen-${filterId}.${ext}`);
+    toast(t().videoDone);
+  }, totalMs);
+};
+
+/* ---------- share ---------- */
+function shareUrl(){ return location.origin + location.pathname + "?f=" + filterId; }
+$("copyBtn").onclick = async ()=>{
+  try{ await navigator.clipboard.writeText(shareUrl()); toast(t().copied); }
+  catch(e){ prompt("URL", shareUrl()); }
+};
+$("xBtn").onclick = ()=>{
+  const text = encodeURIComponent(t().shareText(filterName(filterId)));
+  const url = encodeURIComponent(shareUrl());
+  window.open(`https://x.com/intent/post?text=${text}&url=${url}`, "_blank");
+};
+
+applyLang();
+</script>
+</body>
+</html>
