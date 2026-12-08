@@ -85,8 +85,9 @@
       <button class="btn" id="wavBtn" disabled>音声を保存 (WAV)</button>
       <button class="btn" id="videoBtn" disabled>動画を保存 (X用)</button>
       <button class="btn primary" id="shareVideoBtn" disabled>動画を共有 (Xなど)</button>
+      <button class="btn primary" id="voiceLinkBtn" disabled>声リンクをコピー</button>
+      <button class="btn" id="voiceXBtn" disabled>声リンクをXで共有</button>
       <button class="btn" id="copyBtn">フィルタのリンクをコピー</button>
-      <button class="btn" id="xBtn">Xでリンクを共有</button>
     </div>
   </div>
 </main>
@@ -116,7 +117,7 @@ const I18N = {
   ja:{title:"こえへんマスター", sub:"3秒録音して、声を変えて遊ぼう", rec:"録音", stop:"停止",
     sample:"サンプル音声で試す", play:"▶ 再生", file:"音声ファイルを選ぶ", filterTitle:"フィルタを選ぶ（タップで再生）",
     shareTitle:"保存・共有", wav:"音声を保存 (WAV)", video:"動画を保存 (X用)",
-    copy:"フィルタのリンクをコピー", x:"Xでリンクを共有", shareVideo:"動画を共有 (Xなど)",
+    copy:"フィルタのリンクをコピー", x:"Xでリンクを共有", shareVideo:"動画を共有 (Xなど)", voiceLink:"声リンクをコピー", voiceX:"声リンクをXで共有",
     foot:"録音した音声は端末の中だけで処理されます。外に送られることはありません。<br>ブラウザだけ・登録不要・無料",
     stReady:"ボタンを押して、3秒だけ話してみて", stRec:"録音中…", stDone:"録れた！フィルタを選んで聞いてみて",
     stSample:"サンプル音声を入れたよ。フィルタを選んでみて", stMicErr:"マイクが使えなかった。サンプル音声で試してみて",
@@ -125,8 +126,12 @@ const I18N = {
     stMicUnsupported:"このブラウザは録音に対応してないみたい。Chromeで開いてみて",
     stPlaying:"再生中…", copied:"リンクをコピーしたよ", videoMaking:"動画を作ってる…（再生が終わるまで待って）",
     videoDone:"動画を保存したよ。Xに貼ってみて", videoErr:"このブラウザでは動画書き出しができないみたい",
-    shareFallback:"動画を保存したよ。開いたXの投稿画面に、その動画を添付してね",
-    shareText:f=>`3秒ボイスを「${f}」の声に変えてみた。同じフィルタで録れるリンクはこちら👇`},
+    shareFallback:"動画を保存したよ。開いたXの投稿画面で画像アイコンを押して、ダウンロードした動画を選んでね",
+    shareFallbackWebm:"動画を保存したよ（WebM形式）。Xアプリで選べない時は、ブラウザ版Xの投稿画面から添付してね",
+    shareText:f=>`3秒ボイスを「${f}」の声に変えてみた。同じフィルタで録れるリンクはこちら👇`,
+    voiceShareText:f=>`「${f}」の声で3秒しゃべったよ。リンクを開くと聞ける👇`,
+    stShared:"共有された声だよ。再生を押して聞いてみて（圧縮でロボットっぽくなってる）",
+    voiceCopied:"声リンクをコピーしたよ（声データ入り）"},
   en:{title:"Koehen Master", sub:"Record 3 seconds, change your voice",
     rec:"Record", stop:"Stop", sample:"Try sample voice", play:"▶ Play", file:"Choose audio file",
     filterTitle:"Pick a filter (tap to play)", shareTitle:"Save & share",
@@ -140,8 +145,12 @@ const I18N = {
     stMicUnsupported:"This browser does not support recording. Try Chrome",
     stPlaying:"Playing…", copied:"Link copied", videoMaking:"Making video… (wait for playback to finish)",
     videoDone:"Video saved. Post it on X!", videoErr:"Video export is not supported in this browser",
-    shareFallback:"Video saved. Attach it in the X compose window that opened",
-    shareText:f=>`I changed my 3-second voice into "${f}". Record yours with the same filter 👇`},
+    shareFallback:"Video saved. In the X compose window, tap the image icon and pick the downloaded video",
+    shareFallbackWebm:"Video saved (WebM). If the X app cannot pick it, attach it from X in the browser",
+    shareText:f=>`I changed my 3-second voice into "${f}". Record yours with the same filter 👇`,
+    voiceShareText:f=>`I spoke for 3 seconds in a "${f}" voice. Open the link to hear it 👇`,
+    stShared:"A shared voice! Tap play to hear it (compressed, so it sounds robotic)",
+    voiceCopied:"Voice link copied (contains the voice data)"},
 };
 
 let lang = localStorage.getItem("koehen-lang") || (navigator.language.startsWith("ja") ? "ja" : "en");
@@ -165,8 +174,9 @@ function applyLang(){
   $("fileBtn").textContent = t().file;
   $("filterTitle").textContent = t().filterTitle; $("shareTitle").textContent = t().shareTitle;
   $("wavBtn").textContent = t().wav; $("videoBtn").textContent = t().video;
-  $("copyBtn").textContent = t().copy; $("xBtn").textContent = t().x;
+  $("copyBtn").textContent = t().copy;
   $("shareVideoBtn").textContent = t().shareVideo;
+  $("voiceLinkBtn").textContent = t().voiceLink; $("voiceXBtn").textContent = t().voiceX;
   $("footNote").innerHTML = t().foot;
   document.querySelectorAll(".fbtn").forEach(b=>{
     b.querySelector(".fname").textContent = filterName(b.dataset.id);
@@ -434,7 +444,7 @@ function trimBuffer(){
 }
 function onBufferReady(status){
   drawWave();
-  ["playBtn","wavBtn","videoBtn","shareVideoBtn"].forEach(id=>$(id).disabled = false);
+  ["playBtn","wavBtn","videoBtn","shareVideoBtn","voiceLinkBtn","voiceXBtn"].forEach(id=>$(id).disabled = false);
   setStatus(status);
 }
 
@@ -535,7 +545,8 @@ async function makeVideoBlob(){
   const streamDest = c.createMediaStreamDestination();
   const canvasStream = cv.captureStream(30);
   const combined = new MediaStream([...canvasStream.getVideoTracks(), ...streamDest.stream.getAudioTracks()]);
-  const mime = ["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm","video/mp4"]
+  // Prefer MP4: X's app often cannot attach WebM files.
+  const mime = ["video/mp4;codecs=avc1,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"]
     .find(m=>MediaRecorder.isTypeSupported(m));
   if(!mime) return null;
   const rec = new MediaRecorder(combined, {mimeType:mime});
@@ -577,7 +588,7 @@ $("shareVideoBtn").onclick = async ()=>{
   }
   // Fallback: save the video, then open X compose so the user only has to attach it.
   download(v.blob, file.name);
-  toast(t().shareFallback);
+  toast(v.ext === "webm" ? t().shareFallbackWebm : t().shareFallback);
   const text = encodeURIComponent(t().shareText(filterName(filterId)));
   const url = encodeURIComponent(shareUrl());
   window.open(`https://x.com/intent/post?text=${text}&url=${url}`, "_blank");
@@ -589,11 +600,255 @@ $("copyBtn").onclick = async ()=>{
   try{ await navigator.clipboard.writeText(shareUrl()); toast(t().copied); }
   catch(e){ prompt("URL", shareUrl()); }
 };
-$("xBtn").onclick = ()=>{
-  const text = encodeURIComponent(t().shareText(filterName(filterId)));
-  const url = encodeURIComponent(shareUrl());
-  window.open(`https://x.com/intent/post?text=${text}&url=${url}`, "_blank");
+
+
+/* ---------- voice link (LPC vocoder, ~800 chars for 3s) ---------- */
+// LPC vocoder prototype: 8kHz, 25ms frames, order 10
+// Per frame: pitch 7bit + gain 5bit + 10x LAR 3bit = 42bit
+const SR = 8000, FRAME = 200, ORDER = 10;
+
+function levinson(r, order){
+  // returns reflection coeffs k and residual energy
+  const a = new Float64Array(order+1); a[0]=1;
+  const k = new Float64Array(order);
+  let e = r[0];
+  if(e <= 0) return {k, e:0};
+  for(let i=1;i<=order;i++){
+    let acc = r[i];
+    for(let j=1;j<i;j++) acc += a[j]*r[i-j];
+    const ki = -acc/e;
+    k[i-1] = Math.max(-0.98, Math.min(0.98, ki));
+    const prev = Float64Array.from(a);
+    for(let j=1;j<i;j++) a[j] = prev[j] + k[i-1]*prev[i-j];
+    a[i] = k[i-1];
+    e *= (1 - k[i-1]*k[i-1]);
+    if(e <= 0){ e = 0; break; }
+  }
+  return {k, e};
+}
+function stepUp(k){
+  // reflection coeffs -> direct form a[0..order]
+  const a = new Float64Array(ORDER+1); a[0]=1;
+  for(let i=1;i<=ORDER;i++){
+    const prev = Float64Array.from(a);
+    for(let j=1;j<i;j++) a[j] = prev[j] + k[i-1]*prev[i-j];
+    a[i] = k[i-1];
+  }
+  return a;
+}
+
+function encodeFrame(frame){
+  // frame: Float32Array(FRAME) pre-emphasized + windowed outside? do here
+  const x = new Float64Array(FRAME);
+  let energy = 0;
+  for(let i=0;i<FRAME;i++){
+    const w = 0.54 - 0.46*Math.cos(2*Math.PI*i/(FRAME-1));
+    x[i] = frame[i]*w;
+    energy += frame[i]*frame[i];
+  }
+  const rms = Math.sqrt(energy/FRAME);
+  // autocorrelation
+  const r = new Float64Array(ORDER+1);
+  for(let lag=0;lag<=ORDER;lag++){
+    let s=0; for(let i=0;i<FRAME-lag;i++) s += x[i]*x[i+lag];
+    r[lag]=s;
+  }
+  r[0] *= 1.0001; // white noise correction
+  const {k} = levinson(r, ORDER);
+  // pitch from LPC residual (removes formant influence)
+  const a = stepUp(k);
+  const res = new Float64Array(FRAME);
+  for(let i=0;i<FRAME;i++){
+    let v = x[i];
+    for(let j=1;j<=ORDER;j++) v += a[j]*(x[i-j]||0);
+    res[i] = v;
+  }
+  let maxAbs = 0;
+  for(let i=0;i<FRAME;i++) maxAbs = Math.max(maxAbs, Math.abs(res[i]));
+  const clip = maxAbs*0.3;
+  for(let i=0;i<FRAME;i++) res[i] = res[i]>clip ? res[i]-clip : (res[i]<-clip ? res[i]+clip : 0);
+  const minLag=20, maxLag=Math.min(160, FRAME-1);
+  const vals = new Float64Array(maxLag+1);
+  let bestLag=0, bestVal=0;
+  for(let lag=minLag;lag<=maxLag;lag++){
+    let s=0, e1=0, e2=0;
+    for(let i=0;i<FRAME-lag;i++){ s+=res[i]*res[i+lag]; e1+=res[i]*res[i]; e2+=res[i+lag]*res[i+lag]; }
+    vals[lag] = s/Math.sqrt(e1*e2+1e-12);
+    if(vals[lag]>bestVal){ bestVal=vals[lag]; bestLag=lag; }
+  }
+  // prefer the shortest lag whose value is close to the max (avoid period multiples)
+  for(let lag=minLag;lag<bestLag;lag++){
+    if(vals[lag] > bestVal*0.92 && vals[lag] >= (vals[lag-1]||0) && vals[lag] >= (vals[lag+1]||0)){
+      bestLag = lag; bestVal = vals[lag]; break;
+    }
+  }
+  const voiced = bestVal > 0.35 && rms > 0.004;
+  return {k, rms, period: voiced?bestLag:0};
+}
+
+// quantization
+function quantPitch(period){
+  if(!period) return 0;
+  const t = (Math.log(period)-Math.log(20))/(Math.log(160)-Math.log(20));
+  return 1 + Math.round(t*126);
+}
+function dequantPitch(q){
+  if(!q) return 0;
+  const t = (q-1)/126;
+  return Math.exp(Math.log(20) + t*(Math.log(160)-Math.log(20)));
+}
+function quantGain(rms){
+  const db = 20*Math.log10(rms+1e-6); // -60..0
+  return Math.max(0, Math.min(31, Math.round((db+60)/60*31)));
+}
+function dequantGain(q){
+  const db = q/31*60-60;
+  return Math.pow(10, db/20);
+}
+function quantK(k){
+  const lar = Math.log((1-k)/(1+k)); // log area ratio
+  return Math.max(0, Math.min(7, Math.round((lar+2.6)/5.2*7)));
+}
+function dequantK(q){
+  const lar = q/7*5.2-2.6;
+  const e = Math.exp(lar);
+  return (1-e)/(1+e);
+}
+
+class BitWriter{
+  constructor(){ this.bytes=[]; this.acc=0; this.nbits=0; }
+  write(val, bits){
+    this.acc = (this.acc<<bits) | val; this.nbits += bits;
+    while(this.nbits>=8){ this.nbits-=8; this.bytes.push((this.acc>>this.nbits)&0xff); }
+    this.acc &= (1<<this.nbits)-1;
+  }
+  finish(){ if(this.nbits>0) this.bytes.push((this.acc<<(8-this.nbits))&0xff); return new Uint8Array(this.bytes); }
+}
+class BitReader{
+  constructor(bytes){ this.bytes=bytes; this.pos=0; }
+  read(bits){
+    let v=0;
+    for(let i=0;i<bits;i++){
+      const byte = this.bytes[this.pos>>3] || 0;
+      v = (v<<1) | ((byte >> (7-(this.pos&7))) & 1);
+      this.pos++;
+    }
+    return v;
+  }
+}
+
+function encodeVoice(samples8k){
+  // trim silence
+  let start=0, end=samples8k.length;
+  const thresh=0.01;
+  while(start<end && Math.abs(samples8k[start])<thresh) start++;
+  while(end>start && Math.abs(samples8k[end-1])<thresh) end--;
+  start = Math.max(0, start-400); end = Math.min(samples8k.length, end+400);
+  const sig = samples8k.subarray(start, end);
+  // pre-emphasis
+  const pre = new Float32Array(sig.length);
+  let prev=0;
+  for(let i=0;i<sig.length;i++){ pre[i]=sig[i]-0.97*prev; prev=sig[i]; }
+  const nFrames = Math.max(1, Math.ceil(pre.length/FRAME));
+  const bw = new BitWriter();
+  bw.write(Math.min(255,nFrames), 8);
+  for(let f=0;f<nFrames;f++){
+    const frame = new Float32Array(FRAME);
+    frame.set(pre.subarray(f*FRAME, Math.min(pre.length,(f+1)*FRAME)));
+    const {k, rms, period} = encodeFrame(frame);
+    bw.write(quantPitch(period), 7);
+    bw.write(quantGain(rms), 5);
+    for(let i=0;i<ORDER;i++) bw.write(quantK(k[i]), 3);
+  }
+  return bw.finish();
+}
+
+function decodeVoice(bytes){
+  const br = new BitReader(bytes);
+  const nFrames = br.read(8);
+  const out = new Float32Array(nFrames*FRAME);
+  const state = new Float64Array(ORDER); // synthesis filter memory
+  let phase = 0, prevGain = 0;
+  let seed = 22222;
+  const noise = ()=>{ seed = (seed*1103515245+12345)&0x7fffffff; return seed/0x40000000-1; };
+  let deemph = 0;
+  for(let f=0;f<nFrames;f++){
+    const period = dequantPitch(br.read(7));
+    const gain = dequantGain(br.read(5));
+    const k = new Float64Array(ORDER);
+    for(let i=0;i<ORDER;i++) k[i]=dequantK(br.read(3));
+    const a = stepUp(k);
+    for(let i=0;i<FRAME;i++){
+      const g = prevGain + (gain-prevGain)*(i/FRAME);
+      let exc;
+      if(period>0){
+        phase += 1;
+        if(phase>=period){ phase-=period; exc = Math.sqrt(period)*1.0; } else exc = 0;
+      }else{
+        exc = noise()*1.4;
+      }
+      let y = exc*g;
+      for(let j=1;j<=ORDER;j++) y -= a[j]*state[j-1];
+      // shift state
+      for(let j=ORDER-1;j>0;j--) state[j]=state[j-1];
+      state[0]=y;
+      deemph = y + 0.97*deemph;
+      out[f*FRAME+i] = deemph*0.7;
+    }
+    prevGain = gain;
+  }
+  // normalize peak to 0.9
+  let peak=0; for(const v of out) peak=Math.max(peak,Math.abs(v));
+  if(peak>0){ const s=0.9/peak; for(let i=0;i<out.length;i++) out[i]*=s; }
+  return out;
+}
+
+
+function bytesToB64url(bytes){
+  let bin = "";
+  bytes.forEach(b=>bin += String.fromCharCode(b));
+  return btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+function b64urlToBytes(s){
+  s = s.replace(/-/g,"+").replace(/_/g,"/");
+  while(s.length % 4) s += "=";
+  const bin = atob(s), out = new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+async function makeVoiceLink(){
+  // downsample to 8kHz mono
+  const dur = Math.min(buffer.duration, MAX_SEC);
+  const off = new OfflineAudioContext(1, Math.ceil(8000*dur), 8000);
+  const src = off.createBufferSource(); src.buffer = buffer; src.connect(off.destination); src.start();
+  const rendered = await off.startRendering();
+  const enc = encodeVoice(rendered.getChannelData(0));
+  return location.origin + location.pathname + "?f=" + filterId + "&a=" + bytesToB64url(enc);
+}
+$("voiceLinkBtn").onclick = async ()=>{
+  if(!buffer) return;
+  const url = await makeVoiceLink();
+  try{ await navigator.clipboard.writeText(url); toast(t().voiceCopied); }
+  catch(e){ prompt("URL", url); }
 };
+$("voiceXBtn").onclick = async ()=>{
+  if(!buffer) return;
+  const url = await makeVoiceLink();
+  const text = encodeURIComponent(t().voiceShareText(filterName(filterId)));
+  window.open(`https://x.com/intent/post?text=${text}&url=${encodeURIComponent(url)}`, "_blank");
+};
+// load shared voice from URL
+(function loadSharedVoice(){
+  const a = new URLSearchParams(location.search).get("a");
+  if(!a) return;
+  try{
+    const samples = decodeVoice(b64urlToBytes(a));
+    const c = ctx();
+    buffer = c.createBuffer(1, samples.length, 8000);
+    buffer.getChannelData(0).set(samples);
+    onBufferReady(t().stShared);
+  }catch(e){ /* ignore broken link */ }
+})();
 
 applyLang();
 </script>
