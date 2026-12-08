@@ -24,11 +24,15 @@
   #wave{width:100%; height:110px; display:block; background:var(--card2); border-radius:12px;}
   #status{text-align:center; color:var(--muted); font-size:14px; min-height:20px; margin-top:10px;}
   .recwrap{display:flex; flex-direction:column; align-items:center; gap:10px; margin-top:6px;}
-  #recBtn{width:104px; height:104px; border-radius:50%; border:none; cursor:pointer;
-    background:radial-gradient(circle at 35% 30%, #ff8fab, var(--accent) 65%);
-    color:#fff; font-size:15px; font-weight:bold; box-shadow:0 6px 24px rgba(255,93,143,.45);
-    transition:transform .1s;}
-  #recBtn:active{transform:scale(.96);}
+  .mainbtns{display:flex; gap:28px; justify-content:center;}
+  #recBtn,#playBtn{width:118px; height:118px; border-radius:50%; border:none; cursor:pointer;
+    color:#fff; font-size:17px; font-weight:bold; transition:transform .1s;}
+  #recBtn{background:radial-gradient(circle at 35% 30%, #ff8fab, var(--accent) 65%);
+    box-shadow:0 6px 24px rgba(255,93,143,.45);}
+  #playBtn{background:radial-gradient(circle at 35% 30%, #8fb3ff, #4a7dff 65%);
+    box-shadow:0 6px 24px rgba(74,125,255,.45);}
+  #playBtn:disabled{background:var(--card2); color:var(--muted); box-shadow:none; opacity:.6; cursor:default;}
+  #recBtn:active,#playBtn:not(:disabled):active{transform:scale(.96);}
   #recBtn.recording{animation:pulse 1s infinite;}
   @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,93,143,.55);}70%{box-shadow:0 0 0 22px rgba(255,93,143,0);}100%{box-shadow:0 0 0 0 rgba(255,93,143,0);}}
   #count{font-size:28px; font-weight:bold; min-height:34px; color:var(--accent2);}
@@ -64,10 +68,12 @@
     <div id="status"></div>
     <div class="recwrap">
       <div id="count"></div>
-      <button id="recBtn">録音</button>
+      <div class="mainbtns">
+        <button id="recBtn">録音</button>
+        <button id="playBtn" disabled>▶ 再生</button>
+      </div>
       <div class="subbtns">
         <button class="btn" id="sampleBtn">サンプル音声で試す</button>
-        <button class="btn" id="playBtn" disabled>▶ 再生</button>
         <button class="btn" id="fileBtn">音声ファイルを選ぶ</button>
         <input type="file" id="fileInput" accept="audio/*" hidden>
       </div>
@@ -82,11 +88,9 @@
   <div class="card">
     <h2 id="shareTitle">保存・共有</h2>
     <div class="sharegrid">
-      <button class="btn" id="wavBtn" disabled>音声を保存 (WAV)</button>
-      <button class="btn" id="videoBtn" disabled>動画を保存 (X用)</button>
-      <button class="btn primary" id="shareVideoBtn" disabled>動画を共有 (Xなど)</button>
       <button class="btn primary" id="voiceLinkBtn" disabled>声リンクをコピー</button>
-      <button class="btn" id="voiceXBtn" disabled>声リンクをXで共有</button>
+      <button class="btn primary" id="voiceXBtn" disabled>声リンクをXで共有</button>
+      <button class="btn" id="wavBtn" disabled>音声を保存 (WAV)</button>
       <button class="btn" id="copyBtn">フィルタのリンクをコピー</button>
     </div>
   </div>
@@ -130,7 +134,7 @@ const I18N = {
     shareFallbackWebm:"動画を保存したよ（WebM形式）。Xアプリで選べない時は、ブラウザ版Xの投稿画面から添付してね",
     shareText:f=>`3秒ボイスを「${f}」の声に変えてみた。同じフィルタで録れるリンクはこちら👇`,
     voiceShareText:f=>`「${f}」の声で3秒しゃべったよ。リンクを開くと聞ける👇`,
-    stShared:"共有された声だよ。再生を押して聞いてみて（圧縮でロボットっぽくなってる）",
+    stShared:"共有された声だよ（圧縮でロボットっぽくなってる）",
     voiceCopied:"声リンクをコピーしたよ（声データ入り）"},
   en:{title:"Koehen Master", sub:"Record 3 seconds, change your voice",
     rec:"Record", stop:"Stop", sample:"Try sample voice", play:"▶ Play", file:"Choose audio file",
@@ -149,7 +153,7 @@ const I18N = {
     shareFallbackWebm:"Video saved (WebM). If the X app cannot pick it, attach it from X in the browser",
     shareText:f=>`I changed my 3-second voice into "${f}". Record yours with the same filter 👇`,
     voiceShareText:f=>`I spoke for 3 seconds in a "${f}" voice. Open the link to hear it 👇`,
-    stShared:"A shared voice! Tap play to hear it (compressed, so it sounds robotic)",
+    stShared:"A shared voice (compressed, so it sounds robotic)",
     voiceCopied:"Voice link copied (contains the voice data)"},
 };
 
@@ -173,9 +177,8 @@ function applyLang(){
   $("sampleBtn").textContent = t().sample; $("playBtn").textContent = t().play;
   $("fileBtn").textContent = t().file;
   $("filterTitle").textContent = t().filterTitle; $("shareTitle").textContent = t().shareTitle;
-  $("wavBtn").textContent = t().wav; $("videoBtn").textContent = t().video;
+  $("wavBtn").textContent = t().wav;
   $("copyBtn").textContent = t().copy;
-  $("shareVideoBtn").textContent = t().shareVideo;
   $("voiceLinkBtn").textContent = t().voiceLink; $("voiceXBtn").textContent = t().voiceX;
   $("footNote").innerHTML = t().foot;
   document.querySelectorAll(".fbtn").forEach(b=>{
@@ -444,7 +447,7 @@ function trimBuffer(){
 }
 function onBufferReady(status){
   drawWave();
-  ["playBtn","wavBtn","videoBtn","shareVideoBtn","voiceLinkBtn","voiceXBtn"].forEach(id=>$(id).disabled = false);
+  ["playBtn","wavBtn","voiceLinkBtn","voiceXBtn"].forEach(id=>$(id).disabled = false);
   setStatus(status);
 }
 
@@ -508,90 +511,6 @@ $("wavBtn").onclick = async ()=>{
   if(!buffer) return;
   const rendered = await renderOffline();
   download(bufferToWav(rendered), `koehen-${filterId}.wav`);
-};
-
-/* ---------- video export (waveform + audio, for X) ---------- */
-async function makeVideoBlob(){
-  if(!buffer) return null;
-  if(!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return null;
-  const c = ctx();
-  const size = 720;
-  const cv = document.createElement("canvas"); cv.width = size; cv.height = size;
-  const g2 = cv.getContext("2d");
-  const pk = peaks(buffer, 48);
-  const f = FILTERS.find(x=>x.id===filterId);
-  const drawFrame = progress=>{
-    g2.fillStyle = "#14141f"; g2.fillRect(0,0,size,size);
-    g2.fillStyle = "#f2f2fa"; g2.textAlign = "center";
-    g2.font = "bold 44px sans-serif";
-    g2.fillText(t().title, size/2, 110);
-    g2.font = "64px sans-serif";
-    g2.fillText(f.emoji, size/2, 230);
-    g2.font = "bold 40px sans-serif"; g2.fillStyle = "#ffb35d";
-    g2.fillText(filterName(filterId), size/2, 300);
-    const bw = (size-120)/48;
-    pk.forEach((p,i)=>{
-      const h = Math.max(10, p*220);
-      g2.fillStyle = (i/48 <= progress) ? "#ffb35d" : "#ff5d8f";
-      const x = 60 + i*bw + bw*0.2, w = bw*0.6;
-      g2.beginPath();
-      if(g2.roundRect) g2.roundRect(x, 470-h/2, w, h, w/2); else g2.rect(x, 470-h/2, w, h);
-      g2.fill();
-    });
-    g2.fillStyle = "#a5a5c0"; g2.font = "26px sans-serif";
-    g2.fillText(lang==="ja" ? "3秒ボイスフィルタ" : "3-second voice filter", size/2, 640);
-  };
-  drawFrame(0);
-  const streamDest = c.createMediaStreamDestination();
-  const canvasStream = cv.captureStream(30);
-  const combined = new MediaStream([...canvasStream.getVideoTracks(), ...streamDest.stream.getAudioTracks()]);
-  // Prefer MP4: X's app often cannot attach WebM files.
-  const mime = ["video/mp4;codecs=avc1,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"]
-    .find(m=>MediaRecorder.isTypeSupported(m));
-  if(!mime) return null;
-  const rec = new MediaRecorder(combined, {mimeType:mime});
-  const vchunks = [];
-  rec.ondataavailable = e=>{ if(e.data.size) vchunks.push(e.data); };
-  const done = new Promise(res=>rec.onstop = res);
-  toast(t().videoMaking);
-  rec.start();
-  const g = play(streamDest);
-  const t0 = performance.now(), playDur = buffer.duration / (RATES[filterId]||1);
-  const anim = ()=>{
-    const p = (performance.now()-t0)/1000/playDur;
-    drawFrame(Math.min(1,p));
-    if(p < 1) requestAnimationFrame(anim);
-  };
-  anim();
-  const totalMs = (g ? g.dur : playDur) * 1000 + 250;
-  await new Promise(res=>setTimeout(res, totalMs));
-  rec.stop(); await done;
-  const ext = mime.includes("mp4") ? "mp4" : "webm";
-  return {blob:new Blob(vchunks, {type:mime}), ext, mime};
-}
-$("videoBtn").onclick = async ()=>{
-  toast(t().videoMaking);
-  const v = await makeVideoBlob();
-  if(!v){ toast(t().videoErr); return; }
-  download(v.blob, `koehen-${filterId}.${v.ext}`);
-  toast(t().videoDone);
-};
-$("shareVideoBtn").onclick = async ()=>{
-  toast(t().videoMaking);
-  const v = await makeVideoBlob();
-  if(!v){ toast(t().videoErr); return; }
-  const file = new File([v.blob], `koehen-${filterId}.${v.ext}`, {type:v.mime});
-  const shareData = {files:[file], text:t().shareText(filterName(filterId)), url:shareUrl()};
-  if(navigator.canShare && navigator.canShare(shareData)){
-    try{ await navigator.share(shareData); return; }
-    catch(e){ if(e && e.name==="AbortError") return; }
-  }
-  // Fallback: save the video, then open X compose so the user only has to attach it.
-  download(v.blob, file.name);
-  toast(v.ext === "webm" ? t().shareFallbackWebm : t().shareFallback);
-  const text = encodeURIComponent(t().shareText(filterName(filterId)));
-  const url = encodeURIComponent(shareUrl());
-  window.open(`https://x.com/intent/post?text=${text}&url=${url}`, "_blank");
 };
 
 /* ---------- share ---------- */
@@ -847,6 +766,13 @@ $("voiceXBtn").onclick = async ()=>{
     buffer = c.createBuffer(1, samples.length, 8000);
     buffer.getChannelData(0).set(samples);
     onBufferReady(t().stShared);
+    // autoplay: browsers may block sound before a user gesture; retry on first tap
+    const tryPlay = ()=>{ const c = ctx(); if(c.state === "suspended") c.resume(); play(); };
+    tryPlay();
+    if(ctx().state === "suspended"){
+      const once = ()=>{ tryPlay(); document.removeEventListener("pointerdown", once); };
+      document.addEventListener("pointerdown", once);
+    }
   }catch(e){ /* ignore broken link */ }
 })();
 
