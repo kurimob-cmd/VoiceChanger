@@ -125,7 +125,7 @@ const I18N = {
     stMicUnsupported:"このブラウザは録音に対応してないみたい。Chromeで開いてみて",
     stPlaying:"再生中…", copied:"リンクをコピーしたよ", videoMaking:"動画を作ってる…（再生が終わるまで待って）",
     videoDone:"動画を保存したよ。Xに貼ってみて", videoErr:"このブラウザでは動画書き出しができないみたい",
-    shareFallback:"このブラウザは直接共有できないので、動画を保存したよ。Xに添付して投稿してね",
+    shareFallback:"動画を保存したよ。開いたXの投稿画面に、その動画を添付してね",
     shareText:f=>`3秒ボイスを「${f}」の声に変えてみた。同じフィルタで録れるリンクはこちら👇`},
   en:{title:"Koehen Master", sub:"Record 3 seconds, change your voice",
     rec:"Record", stop:"Stop", sample:"Try sample voice", play:"▶ Play", file:"Choose audio file",
@@ -140,7 +140,7 @@ const I18N = {
     stMicUnsupported:"This browser does not support recording. Try Chrome",
     stPlaying:"Playing…", copied:"Link copied", videoMaking:"Making video… (wait for playback to finish)",
     videoDone:"Video saved. Post it on X!", videoErr:"Video export is not supported in this browser",
-    shareFallback:"Direct sharing is not supported here, so the video was saved. Attach it to your X post",
+    shareFallback:"Video saved. Attach it in the X compose window that opened",
     shareText:f=>`I changed my 3-second voice into "${f}". Record yours with the same filter 👇`},
 };
 
@@ -575,8 +575,12 @@ $("shareVideoBtn").onclick = async ()=>{
     try{ await navigator.share(shareData); return; }
     catch(e){ if(e && e.name==="AbortError") return; }
   }
+  // Fallback: save the video, then open X compose so the user only has to attach it.
   download(v.blob, file.name);
   toast(t().shareFallback);
+  const text = encodeURIComponent(t().shareText(filterName(filterId)));
+  const url = encodeURIComponent(shareUrl());
+  window.open(`https://x.com/intent/post?text=${text}&url=${url}`, "_blank");
 };
 
 /* ---------- share ---------- */
