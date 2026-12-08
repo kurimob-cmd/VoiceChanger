@@ -68,6 +68,8 @@
       <div class="subbtns">
         <button class="btn" id="sampleBtn">サンプル音声で試す</button>
         <button class="btn" id="playBtn" disabled>▶ 再生</button>
+        <button class="btn" id="fileBtn">音声ファイルを選ぶ</button>
+        <input type="file" id="fileInput" accept="audio/*" hidden>
       </div>
     </div>
   </div>
@@ -111,23 +113,29 @@ const RATES = {alien:1.6, chipmunk:2.0, demon:0.55};
 
 const I18N = {
   ja:{title:"こえへんマスター", sub:"3秒録音して、声を変えて遊ぼう", rec:"録音", stop:"停止",
-    sample:"サンプル音声で試す", play:"▶ 再生", filterTitle:"フィルタを選ぶ（タップで再生）",
+    sample:"サンプル音声で試す", play:"▶ 再生", file:"音声ファイルを選ぶ", filterTitle:"フィルタを選ぶ（タップで再生）",
     shareTitle:"保存・共有", wav:"音声を保存 (WAV)", video:"動画を保存 (X用)",
     copy:"フィルタのリンクをコピー", x:"Xで共有",
     foot:"録音した音声は端末の中だけで処理されます。外に送られることはありません。<br>ブラウザだけ・登録不要・無料",
     stReady:"ボタンを押して、3秒だけ話してみて", stRec:"録音中…", stDone:"録れた！フィルタを選んで聞いてみて",
     stSample:"サンプル音声を入れたよ。フィルタを選んでみて", stMicErr:"マイクが使えなかった。サンプル音声で試してみて",
+    stMicDenied:"マイクが許可されなかった。ブラウザのサイト設定でマイクを許可してね。Xなどのアプリ内ブラウザでは使えないことがあるので、Chromeで開くのがおすすめ",
+    stMicNone:"マイクが見つからなかった。サンプル音声か音声ファイルで試してみて",
+    stMicUnsupported:"このブラウザは録音に対応してないみたい。Chromeで開いてみて",
     stPlaying:"再生中…", copied:"リンクをコピーしたよ", videoMaking:"動画を作ってる…（再生が終わるまで待って）",
     videoDone:"動画を保存したよ。Xに貼ってみて", videoErr:"このブラウザでは動画書き出しができないみたい",
     shareText:f=>`3秒ボイスを「${f}」の声に変えてみた。同じフィルタで録れるリンクはこちら👇`},
   en:{title:"Koehen Master", sub:"Record 3 seconds, change your voice",
-    rec:"Record", stop:"Stop", sample:"Try sample voice", play:"▶ Play",
+    rec:"Record", stop:"Stop", sample:"Try sample voice", play:"▶ Play", file:"Choose audio file",
     filterTitle:"Pick a filter (tap to play)", shareTitle:"Save & share",
     wav:"Save audio (WAV)", video:"Save video (for X)",
     copy:"Copy filter link", x:"Share on X",
     foot:"Your voice is processed only on this device. Nothing is sent anywhere.<br>Browser only, no sign-up, free",
     stReady:"Tap the button and speak for 3 seconds", stRec:"Recording…", stDone:"Got it! Pick a filter and listen",
     stSample:"Sample voice loaded. Pick a filter", stMicErr:"Microphone unavailable. Try the sample voice",
+    stMicDenied:"Microphone permission denied. Allow it in the browser site settings. In-app browsers (like X) may block it — try Chrome",
+    stMicNone:"No microphone found. Try the sample voice or an audio file",
+    stMicUnsupported:"This browser does not support recording. Try Chrome",
     stPlaying:"Playing…", copied:"Link copied", videoMaking:"Making video… (wait for playback to finish)",
     videoDone:"Video saved. Post it on X!", videoErr:"Video export is not supported in this browser",
     shareText:f=>`I changed my 3-second voice into "${f}". Record yours with the same filter 👇`},
@@ -151,6 +159,7 @@ function applyLang(){
   $("langBtn").textContent = lang==="ja" ? "EN" : "日本語";
   $("recBtn").textContent = recorder ? t().stop : t().rec;
   $("sampleBtn").textContent = t().sample; $("playBtn").textContent = t().play;
+  $("fileBtn").textContent = t().file;
   $("filterTitle").textContent = t().filterTitle; $("shareTitle").textContent = t().shareTitle;
   $("wavBtn").textContent = t().wav; $("videoBtn").textContent = t().video;
   $("copyBtn").textContent = t().copy; $("xBtn").textContent = t().x;
@@ -306,33 +315,16 @@ function play(extraDest){
 $("playBtn").onclick = ()=>play();
 
 /* ---------- recording ---------- */
-async function toggleRecord(){
-  if(recorder){ recorder.stop(); return; }
-  let stream;
-  try{
-    stream = await navigator.mediaDevices.getUserMedia({audio:true});
-  }catch(e){ setStatus(t().stMicErr); return; }
-  stopPlaying();
-  chunks = [];
-  recorder = new MediaRecorder(stream);
-  recorder.ondataavailable = e=>{ if(e.data.size) chunks.push(e.data); };
-  recorder.onstop = async ()=>{
-    clearInterval(recTimer);
-    stream.getTracks().forEach(tr=>tr.stop());
-    $("recBtn").classList.remove("recording");
-    $("count").textContent = "";
-    const blob = new Blob(chunks, {type: recorder.mimeType || "audio/webm"});
-    recorder = null;
-    $("recBtn").textContent = t().rec;
-    try{
-      const ab = await blob.arrayBuffer();
-      buffer = await ctx().decodeAudioData(ab);
-      trimBuffer();
-      onBufferReady(t().stDone);
-      play();
-    }catch(e){ setStatus(t().stMicErr); }
-  };
-  recorder.start();
+let rawCapture = null; // fallback capture state when MediaRecorder is unavailable
+
+function micErrorStatus(e){
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return t().stMicUnsupported;
+  if(e && (e.name==="NotAllowedError" || e.name==="SecurityError")) return t().stMicDenied;
+  if(e && (e.name==="NotFoundError" || e.name==="OverconstrainedError")) return t().stMicNone;
+  if(e && e.name==="NotSupportedError") return t().stMicUnsupported;
+  return t().stMicErr + (e && e.name ? ` (${e.name})` : "");
+}
+function startRecUI(){
   recStart = performance.now();
   $("recBtn").classList.add("recording");
   $("recBtn").textContent = t().stop;
@@ -340,10 +332,93 @@ async function toggleRecord(){
   recTimer = setInterval(()=>{
     const left = MAX_SEC - (performance.now()-recStart)/1000;
     $("count").textContent = left > 0 ? left.toFixed(1) : "0.0";
-    if(left <= 0 && recorder) recorder.stop();
+    if(left <= 0) stopRecord();
   }, 50);
 }
+function stopRecUI(){
+  clearInterval(recTimer);
+  $("recBtn").classList.remove("recording");
+  $("count").textContent = "";
+  $("recBtn").textContent = t().rec;
+}
+function stopRecord(){
+  if(recorder){ recorder.stop(); return; }
+  if(rawCapture){ finishRawCapture(); }
+}
+async function toggleRecord(){
+  if(recorder || rawCapture){ stopRecord(); return; }
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    setStatus(t().stMicUnsupported); return;
+  }
+  let stream;
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({audio:true});
+  }catch(e){ setStatus(micErrorStatus(e)); return; }
+  stopPlaying();
+  if(window.MediaRecorder){
+    chunks = [];
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = e=>{ if(e.data.size) chunks.push(e.data); };
+    recorder.onstop = async ()=>{
+      stopRecUI();
+      stream.getTracks().forEach(tr=>tr.stop());
+      const blob = new Blob(chunks, {type: recorder.mimeType || "audio/webm"});
+      recorder = null;
+      try{
+        const ab = await blob.arrayBuffer();
+        buffer = await ctx().decodeAudioData(ab);
+        trimBuffer();
+        onBufferReady(t().stDone);
+        play();
+      }catch(e){ setStatus(t().stMicErr); }
+    };
+    recorder.start();
+    startRecUI();
+  }else{
+    // Fallback: capture raw PCM via ScriptProcessor
+    const c = ctx();
+    const srcNode = c.createMediaStreamSource(stream);
+    const proc = c.createScriptProcessor(4096, 1, 1);
+    const data = [];
+    proc.onaudioprocess = e=>{ data.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+    srcNode.connect(proc); proc.connect(c.destination);
+    rawCapture = {stream, srcNode, proc, data};
+    startRecUI();
+  }
+}
+function finishRawCapture(){
+  const {stream, srcNode, proc, data} = rawCapture;
+  rawCapture = null;
+  stopRecUI();
+  proc.disconnect(); srcNode.disconnect();
+  stream.getTracks().forEach(tr=>tr.stop());
+  const c = ctx(), total = data.reduce((s,a)=>s+a.length, 0);
+  if(!total){ setStatus(t().stMicErr); return; }
+  buffer = c.createBuffer(1, total, c.sampleRate);
+  const ch = buffer.getChannelData(0);
+  let off = 0;
+  data.forEach(a=>{ ch.set(a, off); off += a.length; });
+  trimBuffer();
+  onBufferReady(t().stDone);
+  play();
+}
 $("recBtn").onclick = toggleRecord;
+
+/* ---------- audio file fallback ---------- */
+$("fileBtn").onclick = ()=>$("fileInput").click();
+$("fileInput").onchange = async e=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  stopPlaying();
+  try{
+    const ab = await file.arrayBuffer();
+    buffer = await ctx().decodeAudioData(ab);
+    trimBuffer();
+    onBufferReady(t().stDone);
+    play();
+  }catch(err){ setStatus(t().stMicErr); }
+  e.target.value = "";
+};
 
 function trimBuffer(){
   if(!buffer || buffer.duration <= MAX_SEC + 0.05) return;
