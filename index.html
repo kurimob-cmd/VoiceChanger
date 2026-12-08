@@ -84,8 +84,9 @@
     <div class="sharegrid">
       <button class="btn" id="wavBtn" disabled>音声を保存 (WAV)</button>
       <button class="btn" id="videoBtn" disabled>動画を保存 (X用)</button>
+      <button class="btn primary" id="shareVideoBtn" disabled>動画を共有 (Xなど)</button>
       <button class="btn" id="copyBtn">フィルタのリンクをコピー</button>
-      <button class="btn primary" id="xBtn">Xで共有</button>
+      <button class="btn" id="xBtn">Xでリンクを共有</button>
     </div>
   </div>
 </main>
@@ -115,7 +116,7 @@ const I18N = {
   ja:{title:"こえへんマスター", sub:"3秒録音して、声を変えて遊ぼう", rec:"録音", stop:"停止",
     sample:"サンプル音声で試す", play:"▶ 再生", file:"音声ファイルを選ぶ", filterTitle:"フィルタを選ぶ（タップで再生）",
     shareTitle:"保存・共有", wav:"音声を保存 (WAV)", video:"動画を保存 (X用)",
-    copy:"フィルタのリンクをコピー", x:"Xで共有",
+    copy:"フィルタのリンクをコピー", x:"Xでリンクを共有", shareVideo:"動画を共有 (Xなど)",
     foot:"録音した音声は端末の中だけで処理されます。外に送られることはありません。<br>ブラウザだけ・登録不要・無料",
     stReady:"ボタンを押して、3秒だけ話してみて", stRec:"録音中…", stDone:"録れた！フィルタを選んで聞いてみて",
     stSample:"サンプル音声を入れたよ。フィルタを選んでみて", stMicErr:"マイクが使えなかった。サンプル音声で試してみて",
@@ -124,12 +125,13 @@ const I18N = {
     stMicUnsupported:"このブラウザは録音に対応してないみたい。Chromeで開いてみて",
     stPlaying:"再生中…", copied:"リンクをコピーしたよ", videoMaking:"動画を作ってる…（再生が終わるまで待って）",
     videoDone:"動画を保存したよ。Xに貼ってみて", videoErr:"このブラウザでは動画書き出しができないみたい",
+    shareFallback:"このブラウザは直接共有できないので、動画を保存したよ。Xに添付して投稿してね",
     shareText:f=>`3秒ボイスを「${f}」の声に変えてみた。同じフィルタで録れるリンクはこちら👇`},
   en:{title:"Koehen Master", sub:"Record 3 seconds, change your voice",
     rec:"Record", stop:"Stop", sample:"Try sample voice", play:"▶ Play", file:"Choose audio file",
     filterTitle:"Pick a filter (tap to play)", shareTitle:"Save & share",
     wav:"Save audio (WAV)", video:"Save video (for X)",
-    copy:"Copy filter link", x:"Share on X",
+    copy:"Copy filter link", x:"Share link on X", shareVideo:"Share video (X etc.)",
     foot:"Your voice is processed only on this device. Nothing is sent anywhere.<br>Browser only, no sign-up, free",
     stReady:"Tap the button and speak for 3 seconds", stRec:"Recording…", stDone:"Got it! Pick a filter and listen",
     stSample:"Sample voice loaded. Pick a filter", stMicErr:"Microphone unavailable. Try the sample voice",
@@ -138,6 +140,7 @@ const I18N = {
     stMicUnsupported:"This browser does not support recording. Try Chrome",
     stPlaying:"Playing…", copied:"Link copied", videoMaking:"Making video… (wait for playback to finish)",
     videoDone:"Video saved. Post it on X!", videoErr:"Video export is not supported in this browser",
+    shareFallback:"Direct sharing is not supported here, so the video was saved. Attach it to your X post",
     shareText:f=>`I changed my 3-second voice into "${f}". Record yours with the same filter 👇`},
 };
 
@@ -163,6 +166,7 @@ function applyLang(){
   $("filterTitle").textContent = t().filterTitle; $("shareTitle").textContent = t().shareTitle;
   $("wavBtn").textContent = t().wav; $("videoBtn").textContent = t().video;
   $("copyBtn").textContent = t().copy; $("xBtn").textContent = t().x;
+  $("shareVideoBtn").textContent = t().shareVideo;
   $("footNote").innerHTML = t().foot;
   document.querySelectorAll(".fbtn").forEach(b=>{
     b.querySelector(".fname").textContent = filterName(b.dataset.id);
@@ -430,7 +434,7 @@ function trimBuffer(){
 }
 function onBufferReady(status){
   drawWave();
-  ["playBtn","wavBtn","videoBtn"].forEach(id=>$(id).disabled = false);
+  ["playBtn","wavBtn","videoBtn","shareVideoBtn"].forEach(id=>$(id).disabled = false);
   setStatus(status);
 }
 
@@ -497,9 +501,9 @@ $("wavBtn").onclick = async ()=>{
 };
 
 /* ---------- video export (waveform + audio, for X) ---------- */
-$("videoBtn").onclick = async ()=>{
-  if(!buffer) return;
-  if(!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream){ toast(t().videoErr); return; }
+async function makeVideoBlob(){
+  if(!buffer) return null;
+  if(!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return null;
   const c = ctx();
   const size = 720;
   const cv = document.createElement("canvas"); cv.width = size; cv.height = size;
@@ -533,7 +537,7 @@ $("videoBtn").onclick = async ()=>{
   const combined = new MediaStream([...canvasStream.getVideoTracks(), ...streamDest.stream.getAudioTracks()]);
   const mime = ["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm","video/mp4"]
     .find(m=>MediaRecorder.isTypeSupported(m));
-  if(!mime){ toast(t().videoErr); return; }
+  if(!mime) return null;
   const rec = new MediaRecorder(combined, {mimeType:mime});
   const vchunks = [];
   rec.ondataavailable = e=>{ if(e.data.size) vchunks.push(e.data); };
@@ -549,12 +553,30 @@ $("videoBtn").onclick = async ()=>{
   };
   anim();
   const totalMs = (g ? g.dur : playDur) * 1000 + 250;
-  setTimeout(async ()=>{
-    rec.stop(); await done;
-    const ext = mime.includes("mp4") ? "mp4" : "webm";
-    download(new Blob(vchunks, {type:mime}), `koehen-${filterId}.${ext}`);
-    toast(t().videoDone);
-  }, totalMs);
+  await new Promise(res=>setTimeout(res, totalMs));
+  rec.stop(); await done;
+  const ext = mime.includes("mp4") ? "mp4" : "webm";
+  return {blob:new Blob(vchunks, {type:mime}), ext, mime};
+}
+$("videoBtn").onclick = async ()=>{
+  toast(t().videoMaking);
+  const v = await makeVideoBlob();
+  if(!v){ toast(t().videoErr); return; }
+  download(v.blob, `koehen-${filterId}.${v.ext}`);
+  toast(t().videoDone);
+};
+$("shareVideoBtn").onclick = async ()=>{
+  toast(t().videoMaking);
+  const v = await makeVideoBlob();
+  if(!v){ toast(t().videoErr); return; }
+  const file = new File([v.blob], `koehen-${filterId}.${v.ext}`, {type:v.mime});
+  const shareData = {files:[file], text:t().shareText(filterName(filterId)), url:shareUrl()};
+  if(navigator.canShare && navigator.canShare(shareData)){
+    try{ await navigator.share(shareData); return; }
+    catch(e){ if(e && e.name==="AbortError") return; }
+  }
+  download(v.blob, file.name);
+  toast(t().shareFallback);
 };
 
 /* ---------- share ---------- */
