@@ -14,7 +14,7 @@
 <style>
   :root{
     --bg:#14141f; --card:#1f1f30; --card2:#262640; --text:#f2f2fa; --muted:#a5a5c0;
-    --accent:#ff5d8f; --accent2:#ffb35d; --ok:#5dd39e; --border:#343450;
+    --accent:#d6336c; --accent2:#ffb35d; --ok:#5dd39e; --border:#343450;
   }
   *{box-sizing:border-box; margin:0; padding:0;}
   body{background:var(--bg); color:var(--text); font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
@@ -32,9 +32,9 @@
   .mainbtns{display:flex; gap:28px; justify-content:center;}
   #recBtn,#playBtn{width:118px; height:118px; border-radius:50%; border:none; cursor:pointer;
     color:#fff; font-size:17px; font-weight:bold; transition:transform .1s;}
-  #recBtn{background:radial-gradient(circle at 35% 30%, #ff8fab, var(--accent) 65%);
+  #recBtn{background:radial-gradient(circle at 35% 30%, #e75480, #c2255c 65%);
     box-shadow:0 6px 24px rgba(255,93,143,.45);}
-  #playBtn{background:radial-gradient(circle at 35% 30%, #8fb3ff, #4a7dff 65%);
+  #playBtn{background:radial-gradient(circle at 35% 30%, #5b8cff, #2f5fd0 65%);
     box-shadow:0 6px 24px rgba(74,125,255,.45);}
   #playBtn:disabled{background:var(--card2); color:var(--muted); box-shadow:none; opacity:.6; cursor:default;}
   #recBtn:active,#playBtn:not(:disabled):active{transform:scale(.96);}
@@ -60,6 +60,12 @@
     background:#000c; color:#fff; padding:10px 18px; border-radius:999px; font-size:14px;
     opacity:0; pointer-events:none; transition:.25s; z-index:10;}
   #toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+#langBtn{min-width:44px;min-height:44px}
+.btn{min-height:44px}
+.fbtn{min-height:44px}
+footer{font-size:12.5px}
+:focus-visible{outline:3px solid #ff8fab;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
@@ -69,8 +75,8 @@
 </header>
 <main>
   <div class="card">
-    <canvas id="wave" width="960" height="220"></canvas>
-    <div id="status"></div>
+    <canvas id="wave" width="960" height="220" role="img" aria-label="録音した音声の波形"></canvas>
+    <div id="status" aria-live="polite"></div>
     <div class="recwrap">
       <div id="count"></div>
       <div class="mainbtns">
@@ -101,7 +107,7 @@
   </div>
 </main>
 <footer id="footNote">録音した音声は端末の中だけで処理されます。外に送られることはありません。<br>ブラウザだけ・登録不要・無料</footer>
-<div id="toast"></div>
+<div id="toast" aria-live="polite"></div>
 
 <script>
 "use strict";
@@ -197,12 +203,12 @@ $("langBtn").onclick = ()=>{ lang = lang==="ja"?"en":"ja"; localStorage.setItem(
 const filtersEl = $("filters");
 FILTERS.forEach(f=>{
   const b = document.createElement("button");
-  b.className = "fbtn" + (f.id===filterId ? " sel" : "");
+  b.className = "fbtn" + (f.id===filterId ? " sel" : ""); b.setAttribute("aria-pressed", f.id===filterId);
   b.dataset.id = f.id;
   b.innerHTML = `<span class="emoji">${f.emoji}</span><span class="fname">${f.ja}</span>`;
   b.onclick = ()=>{
     filterId = f.id; localStorage.setItem("koehen-filter", filterId);
-    document.querySelectorAll(".fbtn").forEach(x=>x.classList.toggle("sel", x.dataset.id===filterId));
+    document.querySelectorAll(".fbtn").forEach(x=>{x.classList.toggle("sel", x.dataset.id===filterId);x.setAttribute("aria-pressed", x.dataset.id===filterId)});
     history.replaceState(null,"", location.pathname + "?f=" + filterId);
     if(buffer) play();
   };
